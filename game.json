@@ -2,8 +2,8 @@
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Magic Cube",
   "description": "Twist the layers of a glossy 3D colour cube until every face matches in this free puzzle you play in your browser, in 2×2, 3×3 or 4×4 sizes.",
-  "about": "Magic Cube puts a smooth, fully 3D twisty puzzle right in your browser. Every face starts scrambled into a patchwork of six colours, and your job is to turn the layers until each side shows a single colour again. Grab any sticker and swipe to twist its row or column, or drag the empty space around the cube to spin it and inspect every side.\n\nPick the quick 2×2 to warm up, the classic 3×3 for a proper challenge, or the 4×4 when you want a long, satisfying solve with no fixed centres to guide you. Turns follow your finger and snap neatly into place, so it feels like holding a real cube.\n\nThe timer starts with your first turn after a scramble and stops the moment the last face lines up, with a burst of confetti. Your best time for each size is saved, so you can keep chasing a faster solve. Undo, Reset and keyboard face turns make practice easy.",
-  "howToPlay": "Press Play to scramble the cube, then turn its layers until every face shows a single colour. Drag a sticker in any direction to turn the row or column it belongs to, and drag the background to rotate the whole cube. The timer starts on your first turn and stops when the cube is solved; your best time for each size is saved.",
+  "about": "Magic Cube puts a smooth, fully 3D twisty puzzle right in your browser. Every face starts scrambled into a patchwork of six colours, and your job is to turn the layers until each side shows a single colour again. Grab any sticker and swipe to twist its row or column, or drag the empty space around the cube to spin it and inspect every side. Every colour also carries its own symbol — circle, triangle, square, star, diamond, cross — so the cube never relies on colour alone.\n\nPick the quick 2×2 to warm up, the classic 3×3 for a proper challenge, or the 4×4 when you want a long, satisfying solve with no fixed centres to guide you. Turns follow your finger and snap neatly into place, so it feels like holding a real cube. There is a fresh daily scramble for everyone, and an unfinished cube waits for you with Continue.\n\nThe timer starts with your first turn after a scramble and stops the moment the last face lines up, with a burst of confetti. Pause freezes the clock. Your best time for each size is saved, so you can keep chasing a faster solve. Undo, Reset and keyboard face turns make practice easy.",
+  "howToPlay": "Pick a size (or the daily scramble), then turn the layers until every face shows a single colour — each colour has its own symbol too. Drag a sticker in any direction to turn the row or column it belongs to, and drag the background to rotate the whole cube. The timer starts on your first turn and stops when the cube is solved; pause freezes it, and your best time for each size is saved.",
   "controls": [
     {
       "input": "Drag a sticker / Swipe",
@@ -22,14 +22,26 @@
       "action": "Rotate the view"
     },
     {
-      "input": "On-screen buttons / Z",
-      "action": "Undo, scramble, reset and change the cube size"
+      "input": "Z / Undo button",
+      "action": "Take back the last turn"
+    },
+    {
+      "input": "Esc / P",
+      "action": "Pause (timer frozen) or resume"
+    },
+    {
+      "input": "L",
+      "action": "Show or hide the symbol on every colour"
+    },
+    {
+      "input": "M",
+      "action": "Sound on or off"
     }
   ],
   "tips": [
     "Solve one face together with the matching edge row around it first, then work layer by layer down the cube.",
     "On the 3×3 the centre stickers never move relative to each other, so they tell you which colour each face must become.",
-    "Rotate the view before a tricky turn so the layer you need faces you, which keeps your swipes accurate.",
+    "Use the symbols when colours look alike: red is a circle, orange a triangle, white a square, yellow a star, green a diamond, blue a cross.",
     "Practise on the 2×2 first: it behaves like the corners of the bigger cubes, so the same tricks carry over."
   ],
   "faq": [
@@ -42,8 +54,12 @@
       "answer": "Yes, swipe a sticker to turn a layer and drag the empty space or use two fingers to rotate the cube; it works in portrait and landscape, although the bigger 4×4 is easier on a larger screen."
     },
     {
+      "question": "What are the symbols on the stickers?",
+      "answer": "Every colour carries its own symbol — red circle, orange triangle, white square, yellow star, green diamond, blue cross — so you can solve by shape as well as colour. Press L or the Symbols button to hide them."
+    },
+    {
       "question": "When does the timer start and how is my best time saved?",
-      "answer": "The timer starts with your first turn after a scramble and stops when every face is a single colour. Your best time for each cube size is stored in your browser."
+      "answer": "The timer starts with your first turn after a scramble and stops when every face is a single colour. Pausing freezes it. Your best time for each cube size is stored in your browser, and an unfinished cube can be continued later."
     }
   ],
   "category": "Puzzle",

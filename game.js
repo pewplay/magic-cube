@@ -1,5 +1,8 @@
 /* Magic Cube — a 3D twisty colour-cube puzzle for PewPlay.
- * Raw WebGL renderer, pointer/touch layer turning, Web Audio sound.
+ * Original PewPlay game, revised 14/12/2026: common pp-start/pp-panel shell,
+ * light/dark theme, a symbol on every colour (never colour alone), Continue
+ * autosave, true pause, daily scramble. Raw WebGL renderer, pointer/touch
+ * layer turning, Web Audio sound — all from code, no third-party assets.
  * Copyright (c) 2026 PewPlay — MIT licence.
  */
 (function () {
@@ -16,6 +19,10 @@
 
   var bests = load('best', {}) || {};
   var muted = !!load('muted', false);
+  var symbolsOn = load('symbols', true) !== false;
+  var played = load('played', 0) || 0, solves = load('solves', 0) || 0;
+  var dailyBest = load('dailyBest', null);
+  var reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   // ------------------------------------------------------------------ small 3x3 math (row-major arrays of 9)
   function m3mul(a, b) {
@@ -104,12 +111,22 @@
   // ------------------------------------------------------------------ DOM
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('gl'), fx = $('fx'), fctx = fx.getContext('2d');
-  var hud = $('hud'), bar = $('bar'), menu = $('menu'), menuCard = $('menuCard'), result = $('result'), toastEl = $('toast');
+  var hud = $('hud'), bar = $('bar'), corner = $('corner'), menu = $('start'), overlay = $('overlay'), toastEl = $('toast');
+  var srStatus = $('sr-status');
+  function announce(msg) { if (srStatus) srStatus.textContent = msg; }
   var elTime = $('time'), elMoves = $('moves'), elBest = $('best');
 
   var gl = null;
   try { gl = canvas.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true }) || canvas.getContext('experimental-webgl'); } catch (e) { gl = null; }
-  if (!gl) { $('nogl').classList.remove('hidden'); menu.classList.add('hidden'); return; }
+  if (!gl) {
+    menu.classList.add('hidden');
+    $('ov-title').textContent = 'WebGL needed';
+    $('ov-name').textContent = 'Magic Cube';
+    $('ov-text').textContent = 'Your browser could not start 3D graphics, so Magic Cube cannot run here.';
+    $('ov-primary').classList.add('hidden'); $('ov-secondary').classList.add('hidden'); $('ov-menu').classList.add('hidden');
+    overlay.classList.remove('hidden');
+    return;
+  }
 
   // ------------------------------------------------------------------ shaders
   function compile(type, src) {
@@ -216,6 +233,36 @@
   var BODY_H = 0.475;
   var bodyMesh = roundedBox(BODY_H, 0.09, 4);
   var stickMesh = stickerMesh(0.405, 0.1, 0.05, 0.02, BODY_H + 0.001);
+  // One flat symbol per colour, drawn on the sticker: never colour alone.
+  // red circle, orange triangle, white square, yellow star, green diamond, blue cross.
+  function shapeMesh(pts) {
+    var pos = [0, 0, BODY_H + 0.022], nor = [0, 0, 1], idx = [];
+    pts.forEach(function (p) { pos.push(p[0], p[1], BODY_H + 0.022); nor.push(0, 0, 1); });
+    for (var i = 0; i < pts.length; i++) idx.push(0, 1 + i, 1 + (i + 1) % pts.length);
+    return makeMesh(pos, nor, idx);
+  }
+  function poly(n, r, rot) {
+    var pts = [];
+    for (var i = 0; i < n; i++) { var a = rot + i * 2 * PI / n; pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    return pts;
+  }
+  function starPts(r, ri) {
+    var pts = [];
+    for (var i = 0; i < 10; i++) { var a = PI / 2 + i * PI / 5, rr = i % 2 ? ri : r; pts.push([Math.cos(a) * rr, Math.sin(a) * rr]); }
+    return pts;
+  }
+  function crossPts(r, w) {
+    return [[-w, r], [-w, w], [-r, w], [-r, -w], [-w, -w], [-w, -r], [w, -r], [w, -w], [r, -w], [r, w], [w, w], [w, r]];
+  }
+  var SYMBOL_MESHES = [
+    shapeMesh(poly(24, 0.165, 0)),          // red: circle
+    shapeMesh(poly(3, 0.20, PI / 2)),       // orange: triangle
+    shapeMesh(poly(4, 0.20, PI / 4)),       // white: square
+    shapeMesh(starPts(0.20, 0.085)),        // yellow: star
+    shapeMesh([[0, 0.21], [-0.14, 0], [0, -0.21], [0.14, 0]]), // green: diamond
+    shapeMesh(crossPts(0.185, 0.065))       // blue: cross
+  ];
+  var SYMBOL_INK = [[1,1,1],[1,1,1],[0.10,0.09,0.16],[0.10,0.09,0.16],[1,1,1],[1,1,1]];
   var quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), gl.STATIC_DRAW);
 
@@ -240,10 +287,7 @@
     document.body.classList.toggle('side', side);
     document.body.classList.toggle('short', H < 560);
     var fxr = 0, fyr = 0, fw = W, fh = H;
-    if (!menu.classList.contains('hidden')) {
-      var c = menuCard.getBoundingClientRect();
-      if (side) { fw = Math.max(120, c.left); } else { fh = Math.max(120, c.top); }
-    } else if (!hud.classList.contains('hidden')) {
+    if (!hud.classList.contains('hidden')) {
       var h = hud.getBoundingClientRect(), b = bar.getBoundingClientRect();
       if (side) { fxr = h.right; fw = b.left - h.right; } else { fyr = h.bottom; fh = b.top - h.bottom; }
     }
@@ -349,6 +393,7 @@
   var moves = 0, tStart = 0, tAcc = 0, finalTime = 0;
   var spinVel = 0, glow = 0, attractT = 0;
   var hiddenAt = 0, lastScramble = [];
+  var paused = false, daily = null; // daily: {date, n} while a daily scramble is on
 
   function fmt(ms) {
     if (ms == null) return '—';
@@ -357,18 +402,60 @@
     return m + ':' + (ss < 10 ? '0' : '') + ss + '.' + (c < 10 ? '0' : '') + c;
   }
   function elapsed() {
-    if (phase === 'solving') return tAcc + (performance.now() - tStart);
+    if (phase === 'solving' && !paused) return tAcc + (performance.now() - tStart);
+    if (phase === 'solving') return tAcc;
     if (phase === 'solved') return finalTime;
     return 0;
   }
 
   function bestFor(n) { return bests[n] ? bests[n].t : null; }
   function refreshBests() {
-    document.querySelectorAll('[data-best]').forEach(function (el) { el.textContent = fmt(bestFor(el.getAttribute('data-best'))); });
+    document.querySelectorAll('[data-best]').forEach(function (el) {
+      var b = bestFor(el.getAttribute('data-best'));
+      el.textContent = b == null ? 'Best —' : 'Best ' + fmt(b);
+    });
     elBest.textContent = fmt(bestFor(N));
+    var rec = $('record');
+    if (rec) {
+      var parts = [];
+      if (played) parts.push(played + (played === 1 ? ' scramble' : ' scrambles'));
+      if (solves) parts.push(solves + (solves === 1 ? ' solve' : ' solves'));
+      if (dailyBest && dailyBest.date === todayKey()) parts.push('Daily ' + dailyBest.n + '×' + dailyBest.n + ' best ' + fmt(dailyBest.t));
+      parts.push('Every colour carries its own symbol: ● ▲ ■ ★ ◆ ✚');
+      rec.textContent = parts.join(' · ');
+    }
+    var db = $('btn-daily');
+    if (db) db.textContent = '★ Daily scramble · ' + N + '×' + N + (dailyBest && dailyBest.date === todayKey() && dailyBest.n === N ? ' · best ' + fmt(dailyBest.t) : '');
+    refreshContinue();
   }
   function setSizeButtons() {
-    document.querySelectorAll('[data-n]').forEach(function (b) { b.classList.toggle('on', +b.getAttribute('data-n') === N); });
+    document.querySelectorAll('[data-n]').forEach(function (b) { b.setAttribute('aria-pressed', +b.getAttribute('data-n') === N ? 'true' : 'false'); });
+  }
+  function todayKey(d) {
+    d = d || new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  // ---- Continue autosave: exact cube, history, moves and clock
+  function autosave() {
+    if (mode !== 'play' || phase === 'scrambling' || phase === 'solved') return;
+    save('save', {
+      n: N, phase: phase, moves: moves, tAcc: Math.round(elapsed()),
+      stickers: stickers.map(function (st) { return [st.p, st.n, st.c]; }),
+      history: history, scramble: lastScramble, daily: daily
+    });
+    refreshContinue();
+  }
+  function clearSave() { try { localStorage.removeItem(GAME_ID + ':save'); } catch (e) { /* ignore */ } refreshContinue(); }
+  function readSave() {
+    var sv = load('save', null);
+    if (!sv || [2, 3, 4].indexOf(sv.n) < 0 || !sv.stickers || sv.stickers.length !== 6 * sv.n * sv.n) return null;
+    return sv;
+  }
+  function refreshContinue() {
+    var btn = $('btn-continue'); if (!btn) return;
+    var sv = readSave();
+    btn.classList.toggle('hidden', !sv);
+    if (sv) btn.textContent = 'Continue ' + sv.n + '×' + sv.n + ' — ' + (sv.moves || 0) + ' moves' + (sv.tAcc ? ', ' + fmt(sv.tAcc) : '');
   }
 
   var toastTimer = 0;
@@ -397,7 +484,7 @@
   }
   function turnDur() { return 170 + N * 10; }
 
-  function canTurn() { return mode === 'play' && phase !== 'scrambling' && result.classList.contains('hidden'); }
+  function canTurn() { return mode === 'play' && !paused && phase !== 'scrambling' && overlay.classList.contains('hidden'); }
 
   function userMove(mv) { // keyboard / button generated turn
     if (!canTurn() || live) return;
@@ -409,32 +496,49 @@
     if (!a.q) return;
     if (a.kind === 'user') history.push({ axis: a.axis, layer: a.layer, q: a.q });
     if (phase === 'ready') { phase = 'solving'; tStart = performance.now(); tAcc = 0; }
-    moves++;
+    if (a.kind === 'undo') moves = Math.max(0, moves - 1); else moves++;
     if (isSolved()) {
-      if (phase === 'solving') celebrate(true);
-      else if (phase === 'free') celebrate(false);
+      if (phase === 'solving') { celebrate(true); return; }
+      if (phase === 'free') { celebrate(false); return; }
     }
+    autosave();
   }
 
-  function scramble() {
+  function mulberry32(seed) {
+    return function () {
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function dailySeed(n, key) {
+    var h = 2166136261, str = key + ':' + n;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function scramble(rng) {
     ensureAudio();
-    mode = 'play';
+    mode = 'play'; paused = false; overlay.classList.add('hidden');
     live = null; flushQueue();
     buildCube(N);
     history = []; moves = 0; phase = 'scrambling'; tAcc = 0;
+    played++; save('played', played);
+    var rand = rng || Math.random;
     var count = N === 2 ? 12 : N === 3 ? 22 : 38, lastAxis = -1, list = [];
     lastScramble = list;
     for (var i = 0; i < count; i++) {
-      var axis; do { axis = Math.floor(Math.random() * 3); } while (axis === lastAxis);
+      var axis; do { axis = Math.floor(rand() * 3); } while (axis === lastAxis);
       lastAxis = axis;
-      list.push({ axis: axis, layer: Math.floor(Math.random() * N), q: [1, -1, 2][Math.floor(Math.random() * 3)] });
+      list.push({ axis: axis, layer: Math.floor(rand() * N), q: [1, -1, 2][Math.floor(rand() * 3)] });
     }
     // make sure it never ends solved (practically impossible, but cheap to guard)
     var dur = N === 4 ? 70 : 85;
     list.forEach(function (mv, i) {
       if (i === list.length - 1) mv.cb = function () {
-        if (isSolved()) { scramble(); return; }
-        phase = 'ready'; updateButtons();
+        if (isSolved()) { scramble(rng); return; }
+        phase = 'ready'; updateButtons(); autosave();
+        announce('Cube scrambled. Timer starts with your first turn.');
         toast(window.matchMedia('(pointer: coarse)').matches ? 'Timer starts with your first turn. Swipe a sticker to twist!' : 'Timer starts with your first turn. Drag a sticker to twist!', 3200);
       };
       enqueue(mv, 'scramble', dur);
@@ -443,59 +547,123 @@
     updateButtons();
   }
   function resetCube() {
-    live = null; queue = []; buildCube(N); history = []; moves = 0; phase = 'free'; tAcc = 0;
-    updateButtons(); toast('Free play: twist as you like. Press Scramble for a timed solve.', 2800);
+    live = null; queue = []; buildCube(N); history = []; moves = 0; phase = 'free'; tAcc = 0; daily = null;
+    clearSave();
+    updateButtons(); announce('Cube reset. Free play.');
+    toast('Free play: twist as you like. Press Scramble for a timed solve.', 2800);
+  }
+  function startDaily() {
+    daily = { date: todayKey(), n: N };
+    startGame(true);
   }
   function undo() {
-    if (!canTurn() || phase === 'solved') return;
+    if (!canTurn() || phase === 'solved' || paused) return;
     flushQueue();
     var last = history.pop(); if (!last) return;
     enqueue({ axis: last.axis, layer: last.layer, q: -last.q }, 'undo', turnDur());
     sndTurn(0.8); updateButtons();
   }
   function setSize(n) {
-    if (n === N && mode === 'play') { scramble(); return; }
+    if (n === N && mode === 'play') { daily = null; scramble(); return; }
     N = n; save('size', n); setSizeButtons(); refreshBests();
-    if (mode === 'play') scramble(); else { queue = []; buildCube(N); }
+    if (mode === 'play') { daily = null; scramble(); } else { queue = []; buildCube(N); }
   }
 
   function celebrate(timed) {
-    spinVel = 3.2; glow = 1;
-    burstConfetti(timed ? 220 : 120);
+    if (!reducedMotion) { spinVel = 3.2; glow = 1; burstConfetti(timed ? 220 : 120); }
     sndSolve();
-    if (!timed) { phase = 'free'; history = []; toast('Solved! Nicely done.', 2400); updateButtons(); return; }
-    phase = 'solved'; finalTime = tAcc + (performance.now() - tStart);
+    clearSave();
+    if (!timed) { phase = 'free'; history = []; announce('Solved!'); toast('Solved! Nicely done.', 2400); updateButtons(); return; }
+    phase = 'solved'; finalTime = elapsed();
+    solves++; save('solves', solves);
     var prev = bests[N], isNew = !prev || finalTime < prev.t;
     if (isNew) { bests[N] = { t: Math.round(finalTime), m: moves }; save('best', bests); }
+    var dailyNote = '';
+    if (daily && daily.date === todayKey() && daily.n === N) {
+      if (!dailyBest || dailyBest.date !== daily.date || dailyBest.n !== N || finalTime < dailyBest.t) {
+        dailyBest = { date: daily.date, n: N, t: Math.round(finalTime), m: moves }; save('dailyBest', dailyBest);
+        dailyNote = ' Daily best!';
+      } else dailyNote = ' Daily best: ' + fmt(dailyBest.t) + '.';
+    }
+    daily = null;
     refreshBests(); updateButtons();
-    $('resSize').textContent = N + '×' + N + ' cube';
-    $('resTime').textContent = fmt(finalTime);
-    $('resMoves').textContent = moves;
-    var rb = $('resBest');
-    rb.textContent = isNew ? (prev ? 'New best! (was ' + fmt(prev.t) + ')' : 'New best time!') : 'Best: ' + fmt(prev.t);
-    rb.classList.toggle('new', isNew);
-    setTimeout(function () { if (phase === 'solved' && mode === 'play') { result.classList.remove('hidden'); } }, 1300);
+    announce('Solved in ' + fmt(finalTime) + ', ' + moves + ' moves.');
+    var show = function () {
+      if (phase !== 'solved' || mode !== 'play') return;
+      $('ov-title').textContent = N + '×' + N + ' cube · ' + moves + ' moves';
+      $('ov-name').textContent = 'Solved! ' + fmt(finalTime);
+      $('ov-text').textContent = (isNew ? (prev ? 'New best! (was ' + fmt(prev.t) + ')' : 'New best time!') : 'Best: ' + fmt(prev.t)) + dailyNote;
+      $('ov-primary').textContent = 'Play again';
+      $('ov-secondary').textContent = 'Free play';
+      overlay.classList.remove('hidden');
+      $('ov-primary').focus();
+    };
+    if (reducedMotion) show(); else setTimeout(show, 1300);
   }
 
   function updateButtons() {
-    $('btnUndo').disabled = !(history.length && phase !== 'scrambling' && phase !== 'solved');
-    $('btnScramble').disabled = phase === 'scrambling';
-    $('btnReset').disabled = phase === 'scrambling';
+    $('btn-undo').disabled = !(history.length && phase !== 'scrambling' && phase !== 'solved' && !paused);
+    $('btn-scramble').disabled = phase === 'scrambling';
+    $('btn-reset').disabled = phase === 'scrambling';
+    var sb = $('btn-symbols');
+    sb.setAttribute('aria-pressed', symbolsOn ? 'true' : 'false');
+    var snd = $('btn-sound');
+    snd.setAttribute('aria-pressed', muted ? 'false' : 'true');
+    snd.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on');
+  }
+  function pauseGame() {
+    if (mode !== 'play' || paused || phase === 'scrambling' || phase === 'solved') return;
+    if (phase === 'solving') tAcc += performance.now() - tStart;
+    paused = true; cancelLive(); autosave(); updateButtons();
+    $('ov-title').textContent = 'Paused · ' + N + '×' + N + ' cube';
+    $('ov-name').textContent = fmt(elapsed());
+    $('ov-text').textContent = moves + (moves === 1 ? ' move' : ' moves') + ' so far. The timer is frozen.';
+    $('ov-primary').textContent = 'Resume';
+    $('ov-secondary').textContent = 'Scramble';
+    overlay.classList.remove('hidden');
+    announce('Paused. Timer frozen at ' + fmt(elapsed()) + '.');
+    $('ov-primary').focus();
+  }
+  function resumeGame() {
+    if (!paused) return;
+    paused = false; overlay.classList.add('hidden');
+    if (phase === 'solving') tStart = performance.now();
+    updateButtons(); announce('Resumed.');
   }
 
   function showMenu() {
-    mode = 'menu'; live = null; queue = []; result.classList.add('hidden');
-    buildCube(N); phase = 'free'; attractT = 0;
-    menu.classList.remove('hidden'); hud.classList.add('hidden'); bar.classList.add('hidden'); toastEl.classList.add('hidden');
-    refreshBests(); setSizeButtons(); computeLayout();
+    if (mode === 'play' && phase !== 'solved') autosave();
+    mode = 'menu'; paused = false; live = null; queue = []; overlay.classList.add('hidden');
+    buildCube(N); phase = 'free'; attractT = 0; daily = null;
+    menu.classList.remove('hidden'); hud.classList.add('hidden'); bar.classList.add('hidden'); corner.classList.add('hidden'); toastEl.classList.add('hidden');
+    refreshBests(); setSizeButtons(); updateButtons(); computeLayout();
   }
-  function startGame() {
-    ensureAudio(); sndClick();
-    menu.classList.add('hidden'); hud.classList.remove('hidden'); bar.classList.remove('hidden');
+  function enterPlay() {
+    menu.classList.add('hidden'); hud.classList.remove('hidden'); bar.classList.remove('hidden'); corner.classList.remove('hidden');
     computeLayout(); placeToast();
     var q4 = HALF_PI, to = YAW0 + Math.round((menuYaw - YAW0) / q4) * q4;
-    yawAnim = { from: menuYaw, to: to, t: 0 };
-    scramble();
+    if (!reducedMotion) yawAnim = { from: menuYaw, to: to, t: 0 };
+    else Rv = m3mul(m3rot(0, TILT), m3rot(1, YAW0));
+  }
+  function startGame(isDaily) {
+    ensureAudio(); sndClick();
+    mode = 'play';
+    enterPlay();
+    if (isDaily && daily) scramble(mulberry32(dailySeed(daily.n, daily.date)));
+    else { daily = null; scramble(); }
+  }
+  function continueGame() {
+    var sv = readSave(); if (!sv) return;
+    ensureAudio(); sndClick();
+    N = sv.n; save('size', N); buildCube(N);
+    stickers = sv.stickers.map(function (a) { return { p: a[0].slice(), n: a[1].slice(), c: a[2] }; });
+    history = sv.history || []; moves = sv.moves || 0;
+    phase = sv.phase === 'free' ? 'free' : (moves > 0 ? 'solving' : 'ready');
+    tAcc = sv.tAcc || 0; lastScramble = sv.scramble || []; daily = sv.daily || null;
+    mode = 'play'; paused = false; queue = []; live = null;
+    setSizeButtons(); refreshBests(); enterPlay(); updateButtons();
+    announce('Continued ' + N + '×' + N + ' cube, ' + moves + ' moves.');
+    if (phase === 'solving') pauseGame(); // timer stays frozen until Resume
   }
 
   // ------------------------------------------------------------------ confetti
@@ -584,6 +752,19 @@
       gl.uniformMatrix4fv(L.uMV, false, mv4(m3mul(M, ORIENT[st.n.join(',')]), t));
       gl.drawElements(gl.TRIANGLES, stickMesh.count, gl.UNSIGNED_SHORT, 0);
     }
+    if (symbolsOn) {
+      gl.uniform1f(L.uSpec, 0.15); gl.uniform1f(L.uShin, 24); gl.uniform1f(L.uGlow, 0);
+      var curMesh = -1;
+      for (i = 0; i < stickers.length; i++) {
+        var st2 = stickers[i]; inL = act && st2.p[act.axis] === aCoord; M = inL ? RvSL : RvS;
+        t = m3v(M, [st2.p[0] / 2, st2.p[1] / 2, st2.p[2] / 2]); t[2] -= view.d;
+        if (st2.c !== curMesh) { bind(SYMBOL_MESHES[st2.c]); curMesh = st2.c; }
+        var ink = SYMBOL_INK[st2.c];
+        gl.uniform3f(L.uColor, ink[0], ink[1], ink[2]);
+        gl.uniformMatrix4fv(L.uMV, false, mv4(m3mul(M, ORIENT[st2.n.join(',')]), t));
+        gl.drawElements(gl.TRIANGLES, SYMBOL_MESHES[st2.c].count, gl.UNSIGNED_SHORT, 0);
+      }
+    }
     gl.disableVertexAttribArray(L.aPos); gl.disableVertexAttribArray(L.aNor);
   }
   function ease(x) { return 1 - Math.pow(1 - x, 3); }
@@ -603,14 +784,14 @@
     // turn queue
     // (uses the real frame time so slow devices still finish turns on schedule)
     var qdt = Math.min(250, now - prevNow);
-    while (!live && queue.length && qdt > 0) {
+    while (!paused && !live && queue.length && qdt > 0) {
       var a = queue[0], need = a.dur - a.t;
       if (qdt < need) { a.t += qdt; break; }
       qdt -= need; queue.shift(); finishTurn(a); updateButtons();
       if (queue.length && queue[0].kind === 'scramble') sndTurn(0.35);
     }
     // menu attract mode: slow spin and lazy random twists
-    if (mode === 'menu') {
+    if (mode === 'menu' && !reducedMotion) {
       menuYaw += dt * 0.00035; Rv = m3mul(m3rot(0, TILT), m3rot(1, menuYaw));
       attractT += dt;
       if (attractT > 1100 && !queue.length) {
@@ -749,8 +930,16 @@
     drag = null; canvas.classList.remove('turning'); updateButtons();
   }
   canvas.addEventListener('pointerup', endPointer);
-  canvas.addEventListener('pointercancel', endPointer);
-  canvas.addEventListener('lostpointercapture', endPointer);
+  // A cancelled pointer must not commit a half-made turn: animate it back.
+  function cancelPointer(e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (drag && drag.mode === 'turn' && e.pointerId === drag.id) cancelLive();
+    if (!pointers.size) { drag = null; canvas.classList.remove('turning'); }
+    updateButtons();
+  }
+  canvas.addEventListener('pointercancel', cancelPointer);
+  canvas.addEventListener('lostpointercapture', cancelPointer);
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
   // ------------------------------------------------------------------ keyboard (moves relative to the current view)
@@ -778,38 +967,68 @@
   window.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) { if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { undo(); e.preventDefault(); } return; }
     if (e.key.indexOf('Arrow') === 0) { keysHeld[e.key] = true; e.preventDefault(); return; }
-    if (mode === 'menu') { if (e.key === 'Enter' || e.key === ' ') { startGame(); e.preventDefault(); } return; }
+    if (mode === 'menu') {
+      if ((e.key === 'Enter' || e.key === ' ') && !/BUTTON/.test(document.activeElement && document.activeElement.tagName || '')) { startGame(); e.preventDefault(); }
+      return;
+    }
     var up = e.key.toUpperCase();
+    if (e.key === 'Escape' || up === 'P') {
+      if (paused) resumeGame();
+      else if (!overlay.classList.contains('hidden')) overlay.classList.add('hidden');
+      else pauseGame();
+      e.preventDefault(); return;
+    }
+    if (paused) return;
+    if (up === 'M') { toggleMute(); e.preventDefault(); return; }
+    if (up === 'L') { toggleSymbols(); e.preventDefault(); return; }
     if ('UDLRFB'.indexOf(up) >= 0 && up.length === 1) { ensureAudio(); faceMove(up, e.shiftKey); e.preventDefault(); return; }
     if (up === 'Z' || e.key === 'Backspace') { undo(); e.preventDefault(); return; }
-    if (e.key === 'Escape') { if (!result.classList.contains('hidden')) result.classList.add('hidden'); else showMenu(); }
   });
   window.addEventListener('keyup', function (e) { if (e.key.indexOf('Arrow') === 0) keysHeld[e.key] = false; });
-  window.addEventListener('blur', function () { keysHeld = {}; });
+  window.addEventListener('blur', function () {
+    keysHeld = {};
+    if (mode === 'play' && phase === 'solving' && !paused) pauseGame();
+  });
 
   // ------------------------------------------------------------------ buttons
   function on(id, fn) { $(id).addEventListener('click', function (e) { ensureAudio(); fn(e); }); }
-  on('btnPlay', startGame);
-  on('btnMenu', function () { sndClick(); showMenu(); });
-  on('btnUndo', function () { undo(); });
-  on('btnScramble', function () { result.classList.add('hidden'); scramble(); });
-  on('btnReset', function () { sndClick(); result.classList.add('hidden'); resetCube(); });
-  on('btnAgain', function () { result.classList.add('hidden'); scramble(); });
-  on('btnToMenu', function () { sndClick(); showMenu(); });
-  on('btnCloseRes', function () { sndClick(); result.classList.add('hidden'); });
-  on('btnMute', function () {
+  function toggleMute() {
     muted = !muted; save('muted', muted);
-    $('btnMute').classList.toggle('muted', muted);
     if (master) master.gain.value = muted ? 0 : 0.8;
+    updateButtons(); announce(muted ? 'Sound off.' : 'Sound on.');
     sndClick();
+  }
+  function toggleSymbols() {
+    symbolsOn = !symbolsOn; save('symbols', symbolsOn);
+    updateButtons(); announce(symbolsOn ? 'Symbols on: every colour has its own shape.' : 'Symbols off.');
+    sndClick();
+  }
+  [2, 3, 4].forEach(function (n) {
+    on('btn-play-' + n, function () { N = n; save('size', n); setSizeButtons(); daily = null; startGame(); });
   });
-  document.querySelectorAll('#menuSizes [data-n]').forEach(function (b) {
-    b.addEventListener('click', function () { ensureAudio(); sndClick(); setSize(+b.getAttribute('data-n')); });
+  on('btn-continue', continueGame);
+  on('btn-daily', function () { startDaily(); });
+  on('btn-pause', function () { sndClick(); pauseGame(); });
+  on('btn-sound', toggleMute);
+  on('btn-symbols', toggleSymbols);
+  on('btn-undo', function () { undo(); });
+  on('btn-scramble', function () { daily = null; overlay.classList.add('hidden'); paused = false; scramble(); });
+  on('btn-reset', function () { sndClick(); overlay.classList.add('hidden'); paused = false; resetCube(); });
+  on('ov-primary', function () {
+    sndClick();
+    if (paused) resumeGame();
+    else { overlay.classList.add('hidden'); daily = null; scramble(); }
   });
+  on('ov-secondary', function () {
+    sndClick(); overlay.classList.add('hidden'); paused = false;
+    if (phase === 'solved') resetCube();
+    else { daily = null; scramble(); }
+  });
+  on('ov-menu', function () { sndClick(); showMenu(); });
   document.querySelectorAll('#sizeSeg [data-n]').forEach(function (b) {
-    b.addEventListener('click', function () { ensureAudio(); result.classList.add('hidden'); setSize(+b.getAttribute('data-n')); });
+    b.addEventListener('click', function () { ensureAudio(); overlay.classList.add('hidden'); paused = false; setSize(+b.getAttribute('data-n')); });
   });
-  $('btnMute').classList.toggle('muted', muted);
+  updateButtons();
 
   // ------------------------------------------------------------------ lifecycle
   window.addEventListener('resize', function () { resize(); placeToast(); });
@@ -817,12 +1036,12 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       running = false; hiddenAt = performance.now();
-      if (phase === 'solving') { tAcc += hiddenAt - tStart; }
+      if (mode === 'play' && phase === 'solving' && !paused) pauseGame();
+      else autosave();
       if (actx && actx.state === 'running') actx.suspend();
     } else if (!running) {
       running = true; last = performance.now();
-      if (phase === 'solving') tStart = performance.now();
-      if (actx && actx.state === 'suspended') actx.resume();
+      if (actx && actx.state === 'suspended' && !muted) actx.resume();
       requestAnimationFrame(frame);
     }
   });
@@ -834,14 +1053,38 @@
   requestAnimationFrame(frame);
 
   // Small debug/testing hook (also used to produce store screenshots).
+  function arrange(k) {
+    var sizes = { 1: 3, 2: 2, 3: 4 };
+    N = sizes[k] || 3; save('size', N);
+    mode = 'play'; paused = false; daily = null; queue = []; live = null;
+    buildCube(N); history = []; moves = 0; phase = 'ready'; tAcc = 0;
+    var rng = mulberry32(12345 + N * 777), lastAxis = -1, list = [];
+    var count = N === 2 ? 10 : N === 3 ? 20 : 34;
+    for (var i = 0; i < count; i++) {
+      var axis; do { axis = Math.floor(rng() * 3); } while (axis === lastAxis);
+      lastAxis = axis;
+      var mv = { axis: axis, layer: Math.floor(rng() * N), q: [1, -1, 2][Math.floor(rng() * 3)] };
+      list.push(mv); applyMove(mv);
+    }
+    lastScramble = list;
+    Rv = m3mul(m3rot(0, TILT), m3rot(1, YAW0));
+    setSizeButtons(); refreshBests(); enterPlay(); updateButtons(); autosave();
+  }
   window.MagicCube = {
     get N() { return N; }, get phase() { return phase; }, get moves() { return moves; },
+    get mode() { return mode; }, get paused() { return paused; },
+    get symbols() { return symbolsOn; }, get elapsed() { return elapsed(); },
+    get played() { return played; }, get solves() { return solves; },
     isSolved: isSolved, scramble: scramble, start: startGame, setSize: setSize,
+    pause: pauseGame, resume: resumeGame, continueGame: continueGame, arrange: arrange,
+    undo: undo, reset: resetCube, daily: startDaily,
     turn: function (axis, layer, q) { userMove({ axis: axis, layer: layer, q: q }); },
     applyInstant: function (axis, layer, q) { applyMove({ axis: axis, layer: layer, q: q }); },
     history: function () { return history.slice(); },
     scrambleMoves: function () { return lastScramble.map(function (m) { return { axis: m.axis, layer: m.layer, q: m.q }; }); },
     stickers: function () { return stickers; },
+    signature: function () { return stickers.map(function (st) { return st.p.join(',') + ':' + st.n.join(',') + ':' + st.c; }).join('|'); },
+    saveExists: function () { return !!readSave(); },
     get Rv() { return Rv.slice(); },
     flush: flushQueue,
     project: function (p) { return toScreen(p); },
@@ -849,4 +1092,5 @@
     setFit: function (k) { fitScale = k; view.init = false; computeLayout(); },
     setView: function (ax, ay) { Rv = m3mul(m3rot(0, ax), m3rot(1, ay)); }
   };
+  window.__magic = window.MagicCube;
 })();
