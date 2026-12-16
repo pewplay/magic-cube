@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Magic Cube",
   "description": "Twist the layers of a glossy 3D colour cube until every face matches in this free puzzle you play in your browser, in 2×2, 3×3 or 4×4 sizes.",
-  "about": "Magic Cube puts a smooth, fully 3D twisty puzzle right in your browser. Every face starts scrambled into a patchwork of six colours, and your job is to turn the layers until each side shows a single colour again. Grab any sticker and swipe to twist its row or column, or drag the empty space around the cube to spin it and inspect every side. Every colour also carries its own symbol — circle, triangle, square, star, diamond, cross — so the cube never relies on colour alone.\n\nPick the quick 2×2 to warm up, the classic 3×3 for a proper challenge, or the 4×4 when you want a long, satisfying solve with no fixed centres to guide you. Turns follow your finger and snap neatly into place, so it feels like holding a real cube. There is a fresh daily scramble for everyone, and an unfinished cube waits for you with Continue.\n\nThe timer starts with your first turn after a scramble and stops the moment the last face lines up, with a burst of confetti. Pause freezes the clock. Your best time for each size is saved, so you can keep chasing a faster solve. Undo, Reset and keyboard face turns make practice easy.",
+  "about": "Magic Cube puts a smooth, fully 3D twisty puzzle right in your browser. Every face starts scrambled into a patchwork of six colours, and your job is to turn the layers until each side shows a single colour again. Grab any sticker and swipe to twist its row or column, or drag the empty space around the cube to spin it and inspect every side. Every colour also carries its own symbol — circle, triangle, square, star, diamond, cross — so the cube never relies on colour alone.\n\nPick the quick 2×2 to warm up, the classic 3×3 for a proper challenge, or the 4×4 when you want a long, satisfying solve with no fixed centres to guide you. Turns follow your finger and snap neatly into place, so it feels like holding a real cube. There is a fresh daily scramble for everyone, and an unfinished cube waits for you with Continue.\n\nThe timer starts with your first turn after a scramble and stops the moment the last face lines up, with a burst of confetti. It sits big at the top of the screen, with your move count and best time beside it, and the cube size and state in the panel at the top left. Pause freezes the clock. Your best time for each size is saved, so you can keep chasing a faster solve. Undo, Reset, the Symbols toggle and keyboard face turns make practice easy, and the red button at the top right switches to fullscreen where the browser supports it.",
   "howToPlay": "Pick a size (or the daily scramble), then turn the layers until every face shows a single colour — each colour has its own symbol too. Drag a sticker in any direction to turn the row or column it belongs to, and drag the background to rotate the whole cube. The timer starts on your first turn and stops when the cube is solved; pause freezes it, and your best time for each size is saved.",
   "controls": [
     {
@@ -27,7 +27,7 @@
     },
     {
       "input": "Esc / P",
-      "action": "Pause (timer frozen) or resume"
+      "action": "Pause (timer frozen) or resume — in fullscreen, Esc leaves fullscreen first"
     },
     {
       "input": "L",
@@ -36,6 +36,10 @@
     {
       "input": "M",
       "action": "Sound on or off"
+    },
+    {
+      "input": "Red fullscreen button (top right)",
+      "action": "Enter or leave fullscreen, where supported"
     }
   ],
   "tips": [
@@ -60,6 +64,10 @@
     {
       "question": "When does the timer start and how is my best time saved?",
       "answer": "The timer starts with your first turn after a scramble and stops when every face is a single colour. Pausing freezes it. Your best time for each cube size is stored in your browser, and an unfinished cube can be continued later."
+    },
+    {
+      "question": "Can I play Magic Cube fullscreen?",
+      "answer": "Yes, where your browser supports it: tap the red fullscreen button at the top right, in the menu or mid-solve. Press Esc or tap it again to leave; on iPhone Safari the button is hidden because element fullscreen is not available."
     }
   ],
   "category": "Puzzle",

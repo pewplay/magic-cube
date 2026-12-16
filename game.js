@@ -1,8 +1,13 @@
 /* Magic Cube — a 3D twisty colour-cube puzzle for PewPlay.
- * Original PewPlay game, revised 14/12/2026: common pp-start/pp-panel shell,
- * light/dark theme, a symbol on every colour (never colour alone), Continue
- * autosave, true pause, daily scramble. Raw WebGL renderer, pointer/touch
- * layer turning, Web Audio sound — all from code, no third-party assets.
+ * Original PewPlay game, revised 14/12/2026, deep restyle 16/12/2026:
+ * warm paper studio with confetti dots in the cube's colours, mode panel
+ * top-left, big timer scoreboard top-centre, red fullscreen + pause/sound
+ * top-right (also in the menu), actions in one bottom panel; panels barely
+ * rounded, never pills/chips. Light/dark theme, a symbol on every colour
+ * (never colour alone), Continue autosave, true pause, daily scramble.
+ * Raw WebGL renderer, pointer/touch layer turning (drag a sticker to
+ * twist, drag empty space to look around — no touch buttons), Web Audio
+ * sound — all from code, no third-party assets.
  * Copyright (c) 2026 PewPlay — MIT licence.
  */
 (function () {
@@ -111,7 +116,7 @@
   // ------------------------------------------------------------------ DOM
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('gl'), fx = $('fx'), fctx = fx.getContext('2d');
-  var hud = $('hud'), bar = $('bar'), corner = $('corner'), menu = $('start'), overlay = $('overlay'), toastEl = $('toast');
+  var hudMode = $('hud-mode'), scoreEl = $('scoreboard'), bar = $('bar'), btnPause = $('btn-pause'), menu = $('start'), overlay = $('overlay'), toastEl = $('toast');
   var srStatus = $('sr-status');
   function announce(msg) { if (srStatus) srStatus.textContent = msg; }
   var elTime = $('time'), elMoves = $('moves'), elBest = $('best');
@@ -283,16 +288,18 @@
 
   function computeLayout() {
     var W = window.innerWidth, H = window.innerHeight;
-    var side = W > H * 1.25;
-    document.body.classList.toggle('side', side);
     document.body.classList.toggle('short', H < 560);
-    var fxr = 0, fyr = 0, fw = W, fh = H;
-    if (!hud.classList.contains('hidden')) {
-      var h = hud.getBoundingClientRect(), b = bar.getBoundingClientRect();
-      if (side) { fxr = h.right; fw = b.left - h.right; } else { fyr = h.bottom; fh = b.top - h.bottom; }
+    // free rectangle for the cube: below the mode/scoreboard row, above the
+    // action panel; in the menu the whole screen (cube turns behind cards)
+    var top = 0, bottom = H;
+    if (!scoreEl.classList.contains('hidden')) {
+      var sc = scoreEl.getBoundingClientRect(), md = hudMode.getBoundingClientRect(), b = bar.getBoundingClientRect();
+      top = Math.max(sc.bottom, md.bottom) + 8;
+      bottom = b.top - 8;
     }
+    var fw = W, fh = Math.max(80, bottom - top);
     var pad = Math.min(fw, fh) * 0.025;
-    view.tcx = fxr + fw / 2; view.tcy = fyr + fh / 2;
+    view.tcx = W / 2; view.tcy = top + fh / 2;
     var target = Math.max(60, Math.min(fw, fh) / 2 - pad) * fitScale;
     view.rpx = target;
     // fit a slightly smaller sphere than the true bound: typical views fill the space, corner-on views only touch the margin
@@ -465,8 +472,24 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.classList.add('hidden'); }, ms || 2500);
   }
   function placeToast() {
-    var r = hud.classList.contains('hidden') ? null : hud.getBoundingClientRect();
-    toastEl.style.top = (r && !document.body.classList.contains('side') ? r.bottom + 8 : 14) + 'px';
+    var r = scoreEl.classList.contains('hidden') ? null : scoreEl.getBoundingClientRect();
+    toastEl.style.top = (r ? r.bottom + 10 : 14) + 'px';
+  }
+  // mode panel (top-left): cube name + what is happening right now
+  var lastModeTxt = '';
+  function updateHudMode() {
+    var name = (N === 2 ? 'Pocket' : N === 3 ? 'Classic' : 'Master') + ' ' + N + '×' + N;
+    var sub = daily ? 'Daily scramble'
+      : phase === 'scrambling' ? 'Scrambling…'
+      : phase === 'ready' ? 'Timer starts on first turn'
+      : phase === 'solving' ? 'Solving — good luck!'
+      : phase === 'solved' ? 'Solved!'
+      : 'Free play — Scramble for a timed solve';
+    var txt = name + '|' + sub;
+    if (txt === lastModeTxt) return;
+    lastModeTxt = txt;
+    $('hud-mode-name').textContent = name;
+    $('hud-mode-sub').textContent = sub;
   }
 
   // ---- turn animation queue
@@ -635,11 +658,11 @@
     if (mode === 'play' && phase !== 'solved') autosave();
     mode = 'menu'; paused = false; live = null; queue = []; overlay.classList.add('hidden');
     buildCube(N); phase = 'free'; attractT = 0; daily = null;
-    menu.classList.remove('hidden'); hud.classList.add('hidden'); bar.classList.add('hidden'); corner.classList.add('hidden'); toastEl.classList.add('hidden');
+    menu.classList.remove('hidden'); hudMode.classList.add('hidden'); scoreEl.classList.add('hidden'); bar.classList.add('hidden'); btnPause.classList.add('hidden'); toastEl.classList.add('hidden');
     refreshBests(); setSizeButtons(); updateButtons(); computeLayout();
   }
   function enterPlay() {
-    menu.classList.add('hidden'); hud.classList.remove('hidden'); bar.classList.remove('hidden'); corner.classList.remove('hidden');
+    menu.classList.add('hidden'); hudMode.classList.remove('hidden'); scoreEl.classList.remove('hidden'); bar.classList.remove('hidden'); btnPause.classList.remove('hidden'); updateHudMode();
     computeLayout(); placeToast();
     var q4 = HALF_PI, to = YAW0 + Math.round((menuYaw - YAW0) / q4) * q4;
     if (!reducedMotion) yawAnim = { from: menuYaw, to: to, t: 0 };
@@ -818,6 +841,7 @@
     drawConfetti(k);
 
     if (mode === 'play') {
+      updateHudMode();
       var tt = fmt(elapsed()); if (tt !== lastTimeTxt) { elTime.textContent = tt; lastTimeTxt = tt; }
       var mt = String(moves); if (mt !== lastMovesTxt) { elMoves.textContent = mt; lastMovesTxt = mt; }
     }
@@ -972,6 +996,7 @@
       return;
     }
     var up = e.key.toUpperCase();
+    if (e.key === 'Escape' && fsElement()) return; // Esc leaves fullscreen, no pause
     if (e.key === 'Escape' || up === 'P') {
       if (paused) resumeGame();
       else if (!overlay.classList.contains('hidden')) overlay.classList.add('hidden');
@@ -991,7 +1016,7 @@
   });
 
   // ------------------------------------------------------------------ buttons
-  function on(id, fn) { $(id).addEventListener('click', function (e) { ensureAudio(); fn(e); }); }
+  function on(id, fn) { $(id).addEventListener('click', function (e) { ensureAudio(); fn(e); e.currentTarget.blur(); }); }
   function toggleMute() {
     muted = !muted; save('muted', muted);
     if (master) master.gain.value = muted ? 0 : 0.8;
@@ -1026,9 +1051,36 @@
   });
   on('ov-menu', function () { sndClick(); showMenu(); });
   document.querySelectorAll('#sizeSeg [data-n]').forEach(function (b) {
-    b.addEventListener('click', function () { ensureAudio(); overlay.classList.add('hidden'); paused = false; setSize(+b.getAttribute('data-n')); });
+    b.addEventListener('click', function () { ensureAudio(); overlay.classList.add('hidden'); paused = false; setSize(+b.getAttribute('data-n')); b.blur(); });
   });
   updateButtons();
+
+  // fullscreen: red button inside the game, menu included.
+  // iPhone Safari has no element fullscreen: the button stays hidden.
+  // If the request is refused (iframe without allowfullscreen) it hides.
+  var btnFs = $('btn-fullscreen');
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    var el = document.documentElement;
+    return !!((document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+              (el.requestFullscreen || el.webkitRequestFullscreen));
+  }
+  function syncFs() { btnFs.setAttribute('aria-label', fsElement() ? 'Exit fullscreen' : 'Enter fullscreen'); }
+  if (!fsSupported()) btnFs.classList.add('hidden');
+  document.addEventListener('fullscreenchange', function () { syncFs(); resize(); });
+  document.addEventListener('webkitfullscreenchange', function () { syncFs(); resize(); });
+  btnFs.addEventListener('click', function (e) {
+    e.currentTarget.blur(); ensureAudio(); sndClick();
+    try {
+      var pr;
+      if (fsElement()) pr = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+      else {
+        var el = document.documentElement;
+        pr = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen();
+      }
+      if (pr && pr.catch) pr.catch(function () { btnFs.classList.add('hidden'); });
+    } catch (err) { btnFs.classList.add('hidden'); }
+  });
 
   // ------------------------------------------------------------------ lifecycle
   window.addEventListener('resize', function () { resize(); placeToast(); });
