@@ -1,9 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Magic Cube",
-  "description": "Twist the layers of a glossy 3D colour cube until every face matches in this free puzzle you play in your browser, in 2×2, 3×3 or 4×4 sizes.",
-  "about": "Magic Cube puts a smooth, fully 3D twisty puzzle right in your browser. Every face starts scrambled into a patchwork of six colours, and your job is to turn the layers until each side shows a single colour again. Grab any sticker and swipe to twist its row or column, or drag the empty space around the cube to spin it and inspect every side. Every colour also carries its own symbol — circle, triangle, square, star, diamond, cross — so the cube never relies on colour alone.\n\nPick the quick 2×2 to warm up, the classic 3×3 for a proper challenge, or the 4×4 when you want a long, satisfying solve with no fixed centres to guide you. Turns follow your finger and snap neatly into place, so it feels like holding a real cube. There is a fresh daily scramble for everyone, and an unfinished cube waits for you with Continue.\n\nThe timer starts with your first turn after a scramble and stops the moment the last face lines up, with a burst of confetti. It sits big at the top of the screen, with your move count and best time beside it, and the cube size and state in the panel at the top left. Pause freezes the clock. Your best time for each size is saved, so you can keep chasing a faster solve. Undo, Reset, the Symbols toggle and keyboard face turns make practice easy, and the red button at the top right switches to fullscreen where the browser supports it.",
-  "howToPlay": "Pick a size (or the daily scramble), then turn the layers until every face shows a single colour — each colour has its own symbol too. Drag a sticker in any direction to turn the row or column it belongs to, and drag the background to rotate the whole cube. The timer starts on your first turn and stops when the cube is solved; pause freezes it, and your best time for each size is saved.",
+  "seoTitle": "Magic Cube: Free 3D Twisty Cube Puzzle Online",
+  "description": "Magic Cube is a free 3D twisty puzzle in your browser: solve 2×2, 3×3 or 4×4 cubes, race the timer and take on a fresh daily scramble.",
+  "about": "Magic Cube puts a smooth, fully 3D twisty puzzle right in your browser. Every face starts scrambled into a patchwork of six colours, and your job is to turn the layers until each side shows a single colour again. Grab any sticker and swipe to twist its row or column, or drag the empty space around the cube to spin it and inspect every side. Every colour also carries its own symbol — circle, triangle, square, star, diamond, cross — so the cube never relies on colour alone.\n\nPick the quick 2×2 to warm up, the classic 3×3 for a proper challenge, or the 4×4 when you want a long, satisfying solve with no fixed centres to guide you. Turns follow your finger and snap neatly into place, so it feels like holding a real cube. There is a fresh daily scramble for everyone, and an unfinished cube waits for you with Continue.\n\nThe timer starts with your first turn after a scramble and stops the moment the last face lines up, with a burst of confetti. It sits big at the top of the screen, with your move count and best time beside it, and the cube size and state in the panel at the top left. Pause freezes the clock. Your best time for each size is saved, so you can keep chasing a faster solve. Undo, Reset, the Symbols toggle and keyboard face turns make practice easy.",
+  "howToPlay": "In Magic Cube your goal is to turn the layers of a scrambled cube until every face shows a single colour. Drag a sticker to turn its row or column, and drag the background to rotate the whole cube. You can also turn faces with the U, D, L, R, F and B keys, adding Shift to reverse. Every colour has its own symbol.\n\nPick the 2×2, 3×3 or 4×4, or play the daily scramble. The timer starts with your first turn and stops when the cube is solved, while pause freezes it. Your record time for each size is saved, along with an unfinished cube you can continue. Undo, Reset and the Symbols toggle make practice easier.",
   "controls": [
     {
       "input": "Drag a sticker / Swipe",
@@ -49,6 +50,10 @@
     "Practise on the 2×2 first: it behaves like the corners of the bigger cubes, so the same tricks carry over."
   ],
   "faq": [
+    {
+      "question": "How do you solve Magic Cube as a beginner?",
+      "answer": "Start on the 2×2, then on the 3×3 solve one face with its matching edge row and work layer by layer. The fixed centres show which colour each face should become."
+    },
     {
       "question": "Is Magic Cube free to play?",
       "answer": "Yes, Magic Cube is completely free and runs in your browser with no download or sign-up."
